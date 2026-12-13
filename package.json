@@ -12,6 +12,6 @@
   },
   "dependencies": {
     "three": "0.187.0",
-    "web-fps-engine": "file:../web-fps-engine"
+    "web-fps-engine": "github:Ark2000/web-fps-engine#v0.3.0"
   }
 }
