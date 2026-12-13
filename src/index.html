@@ -1,105 +1,816 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>AFTER CLOSING | 闭店之后</title>
-</head>
-<body>
-  <div id="viewport"></div>
-
-  <!-- Minimal diegetic HUD -->
-  <div id="hud" hidden>
-    <div id="top-left">
-      <div id="floor-badge">1F · ATRIUM</div>
-      <div id="chapter-label">01 / CENTRAL ATRIUM</div>
-      <div id="objective-line"></div>
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080d0e" />
+    <title>闭店之后　|　AFTER CLOSING</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #060909;
+        color: #e6e2d7;
+        font-family: 'Microsoft YaHei', sans-serif;
+        font-size: 16px;
+        user-select: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        accent-color: #cd6046;
+      }
+      button {
+        border: 0;
+        padding: 0;
+        background: none;
+        transition:
+          color 0.2s,
+          opacity 0.2s;
+      }
+      button:hover,
+      button:focus-visible {
+        color: white;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 1px solid #b59977;
+        outline-offset: 6px;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.4;
+      }
+      svg {
+        width: 1.35em;
+        height: 1.35em;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.45;
+        vertical-align: middle;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #view,
+      #art,
+      #home,
+      #hud,
+      #dark,
+      #overlay,
+      #roll {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #view {
+        touch-action: none;
+        outline: none;
+      }
+      #home {
+        --x: clamp(34px, 8vw, 166px);
+        overflow: hidden;
+        background: #0b0e0e;
+      }
+      #art {
+        object-fit: cover;
+        object-position: 65% 47%;
+        animation: breathe 30s infinite alternate ease-in-out;
+      }
+      @keyframes breathe {
+        to {
+          transform: scale(1.033);
+        }
+      }
+      #home:before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background:
+          linear-gradient(90deg, #02070599, transparent 63%), linear-gradient(0deg, #02070795, transparent 27%);
+      }
+      #home > *:not(img) {
+        z-index: 2;
+        position: absolute;
+      }
+      .brand {
+        top: 6.4vh;
+        left: var(--x);
+        display: flex;
+        color: #d8cbb3;
+        gap: 12px;
+        align-items: center;
+        font:
+          600 17px SimSun,
+          serif;
+        letter-spacing: 0.21em;
+      }
+      .brand small {
+        display: block;
+        font: 9px Georgia;
+        letter-spacing: 0.155em;
+        margin-top: 3px;
+      }
+      .brand svg {
+        width: 42px;
+        height: 42px;
+        stroke-width: 2;
+      }
+      #tools {
+        right: 4.6vw;
+        top: 6.4vh;
+        display: flex;
+        gap: 24px;
+        align-items: center;
+      }
+      #tools button {
+        color: #d7d2c3;
+        filter: drop-shadow(0 2px 3px #000);
+      }
+      #tools button:hover {
+        color: white;
+      }
+      #main {
+        top: 49%;
+        left: var(--x);
+        transform: translateY(-45%);
+        display: inline-flex;
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+        font-weight: 400;
+      }
+      h1 {
+        font:
+          bold clamp(50px, min(7.35vw, 13.8vh), 148px) / 1 SimSun,
+          STSong,
+          'Songti SC',
+          serif;
+        color: #f2ebdc;
+        letter-spacing: 0.078em;
+        white-space: nowrap;
+        margin-left: -0.037em;
+        filter: drop-shadow(0 4px 9px #0008);
+        position: relative;
+      }
+      #english {
+        font:
+          normal clamp(14px, min(1.76vw, 3.3vh), 34px) Georgia,
+          'Times New Roman',
+          serif;
+        letter-spacing: 0.395em;
+        margin: 2.6vh 0 0 0.14em;
+        color: #e0d8c5;
+        display: flex;
+        align-items: center;
+        gap: 1.1em;
+      }
+      #english:after {
+        content: '';
+        height: 1px;
+        width: 3.9em;
+        background: #b95740;
+      }
+      nav {
+        margin-top: clamp(32px, 8.4vh, 122px);
+        display: flex;
+        flex-direction: column;
+        gap: clamp(17px, 3.2vh, 45px);
+        align-items: flex-start;
+      }
+      nav button {
+        position: relative;
+        font-size: clamp(16px, 1.35vw, 24px);
+        font-weight: 400;
+        letter-spacing: 0.26em;
+        text-shadow: 0 1px 6px #000;
+        color: #ccc9bf;
+        display: flex;
+        align-items: center;
+        line-height: 1.36;
+      }
+      nav button:before {
+        content: '';
+        background: #d04b32;
+        height: 2px;
+        width: 0;
+        margin-right: 0;
+        transition: all 0.27s ease;
+      }
+      nav button.active {
+        color: #fff2da;
+      }
+      nav button.active:before {
+        width: 36px;
+        margin-right: 18px;
+      }
+      nav button small {
+        font:
+          12px Consolas,
+          monospace;
+        letter-spacing: 0.14em;
+        margin: 3px 0 0 17px;
+        color: #bbab95;
+      }
+      .foot {
+        left: var(--x);
+        bottom: 6.1vh;
+        letter-spacing: 0.13em;
+        color: #b7b5ab;
+        font-size: 12px;
+      }
+      .foot svg {
+        margin-right: 11px;
+        width: 18px;
+        height: 18px;
+      }
+      #clock {
+        right: 4.6vw;
+        bottom: 5.8vh;
+        font:
+          16px Consolas,
+          monospace;
+        letter-spacing: 0.15em;
+        color: #e6e0cb;
+      }
+      #clock:before,
+      #caption b:before {
+        content: '';
+        display: inline-block;
+        background: #ce4937;
+        width: 6px;
+        height: 6px;
+        margin-right: 12px;
+        border-radius: 50%;
+        vertical-align: middle;
+        box-shadow: 0 0 10px #ae1909a6;
+      }
+      #overlay,
+      #roll {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #040909bd;
+        backdrop-filter: blur(10px);
+        z-index: 7;
+      }
+      section {
+        width: min(86vw, 560px);
+        max-height: 88vh;
+        overflow: auto;
+        padding: 9px;
+        scrollbar-width: thin;
+      }
+      h2 {
+        font:
+          34px SimSun,
+          serif;
+        letter-spacing: 0.12em;
+        margin: 6px 0 28px;
+      }
+      h2 small,
+      .en {
+        display: block;
+        color: #c78262;
+        font:
+          12px Consolas,
+          monospace;
+        letter-spacing: 0.22em;
+        margin-bottom: 9px;
+      }
+      .line,
+      .buttons {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+        border-top: 1px solid #b6c8b929;
+        padding: 14px 2px;
+        color: #d4d4c5;
+        font-size: 15px;
+        letter-spacing: 0.07em;
+      }
+      select {
+        background: #111918;
+        padding: 7px 10px;
+        border: 1px solid #727c7177;
+        font-size: 14px;
+      }
+      input {
+        width: 45%;
+      }
+      .buttons {
+        margin-top: 22px;
+        padding-top: 24px;
+      }
+      .buttons button,
+      .primary {
+        letter-spacing: 0.11em;
+        font-size: 16px;
+      }
+      .primary {
+        color: #f0dfc6;
+        border-bottom: 1px solid #bf563c;
+        padding-bottom: 5px;
+      }
+      .buttons button:hover,
+      .line button:hover {
+        color: #ffa98c;
+      }
+      .note {
+        color: #b8beb8;
+        font-size: 14px;
+        line-height: 1.95;
+        letter-spacing: 0.05em;
+        white-space: pre-line;
+        margin: 12px 0;
+      }
+      #results {
+        width: min(94vw, 880px);
+      }
+      table {
+        width: 100%;
+        font-size: 14px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        border-collapse: collapse;
+      }
+      td,
+      th {
+        padding: 8px 3px;
+        border-bottom: 1px solid #73817e52;
+      }
+      th {
+        color: #d59e7a;
+        font-weight: 400;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      #hud {
+        pointer-events: none;
+        z-index: 2;
+        text-shadow:
+          0 2px 5px #000,
+          0 1px 9px #000;
+      }
+      #upper {
+        position: absolute;
+        top: 5.2vh;
+        left: 3.85vw;
+        transition: opacity 1.3s;
+      }
+      #floor {
+        font-size: 13px;
+        color: #f2dcbf;
+        letter-spacing: 0.18em;
+      }
+      #goal {
+        margin-top: 11px;
+        font-size: 16px;
+        letter-spacing: 0.08em;
+      }
+      #dot {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 4px;
+        height: 4px;
+        background: #fff9;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        box-shadow: 0 0 3px #222;
+      }
+      #act {
+        position: absolute;
+        left: 50%;
+        top: 57%;
+        transform: translateX(-50%);
+        letter-spacing: 0.09em;
+        text-align: center;
+        font-size: 16px;
+      }
+      #act:before {
+        content: 'E';
+        display: inline-block;
+        margin-right: 12px;
+        border: 1px solid #e4e1cbac;
+        border-radius: 3px;
+        padding: 3px 7px;
+        box-shadow: 0 1px 5px #18181875;
+        background: #0e1618a4;
+        font:
+          15px Georgia,
+          serif;
+      }
+      #hint,
+      #caption,
+      #tutorial,
+      #focus {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        text-align: center;
+        width: min(90%, 920px);
+      }
+      #hint {
+        bottom: 22%;
+        font:
+          18px/1.65 SimSun,
+          serif;
+        letter-spacing: 0.09em;
+        color: #ffe6c6;
+      }
+      #caption {
+        bottom: 8.5%;
+        letter-spacing: 0.06em;
+        font-size: clamp(15px, 1.32vw, 23px);
+        color: #fffff0;
+        line-height: 1.9;
+      }
+      #caption b {
+        display: block;
+        font-weight: 400;
+        font-size: 12px;
+        letter-spacing: 0.25em;
+        color: #ffcfaf;
+      }
+      #caption span {
+        padding: 5px 12px;
+        background: #040a0bb8;
+        box-decoration-break: clone;
+        -webkit-box-decoration-break: clone;
+      }
+      #tutorial {
+        bottom: 3%;
+        font-size: 13px;
+        color: #e7dfc7;
+        letter-spacing: 0.08em;
+      }
+      #meter {
+        position: fixed;
+        right: 16px;
+        top: 16px;
+        z-index: 4;
+        margin: 0;
+        padding: 13px 15px;
+        background: #07100fe3;
+        border-left: 2px solid #ce774c;
+        color: #cee6dc;
+        pointer-events: none;
+        font:
+          13px/1.55 Consolas,
+          monospace;
+      }
+      #route {
+        position: absolute;
+        bottom: 6vh;
+        left: 4vw;
+        letter-spacing: 0.12em;
+        font-size: 16px;
+      }
+      #route em {
+        display: block;
+        font: 12px Consolas;
+        color: #f8c7a3;
+        margin-top: 7px;
+      }
+      #bar {
+        position: absolute;
+        bottom: 0;
+        height: 3px;
+        left: 0;
+        background: #c5583b;
+      }
+      #dark {
+        z-index: 5;
+        background: #030606;
+        pointer-events: none;
+        transition: opacity 0.6s;
+        display: grid;
+        place-items: center;
+        opacity: 0;
+      }
+      #focus {
+        top: 47%;
+        font:
+          28px SimSun,
+          serif;
+        letter-spacing: 0.2em;
+        white-space: pre-line;
+        line-height: 1.8;
+      }
+      #roll {
+        background: #060a0a;
+        flex-direction: column;
+        text-align: center;
+        letter-spacing: 0.22em;
+      }
+      #roll .primary {
+        margin-top: 10vh;
+      }
+      #log {
+        white-space: pre-line;
+        line-height: 2.15;
+        font-size: 17px;
+        color: #e8dcc9;
+        margin: 20px 0;
+      }
+      #paper {
+        border-top: 1px solid #c59168;
+      }
+      #touch {
+        display: none;
+      }
+      @media (pointer: coarse) {
+        #touch {
+          position: absolute;
+          display: flex;
+          bottom: 5vh;
+          right: 5vw;
+          gap: 25px;
+          pointer-events: auto;
+        }
+        #touch button {
+          background: #162323ac;
+          padding: 10px;
+          border-radius: 8px;
+        }
+        #act:before {
+          content: '轻触';
+        }
+      }
+      @media (max-width: 700px) {
+        #home {
+          --x: 7vw;
+        }
+        #art {
+          object-position: 68% 50%;
+        }
+        #home:before {
+          background: linear-gradient(90deg, #020705bd, transparent 120%);
+        }
+        h1 {
+          font-size: 12vw;
+        }
+        #english {
+          font-size: 3.2vw;
+        }
+        .foot {
+          font-size: 10px;
+        }
+        #clock {
+          font-size: 13px;
+        }
+        .brand {
+          font-size: 14px;
+        }
+        .brand svg {
+          width: 32px;
+        }
+        .buttons {
+          flex-wrap: wrap;
+        }
+        #hint {
+          bottom: 28%;
+        }
+        td,
+        th {
+          font-size: 11px;
+        }
+      }
+      @media (max-height: 560px) {
+        #main {
+          transform: translateY(-42%);
+        }
+        nav {
+          margin-top: 4vh;
+          gap: 2.7vh;
+        }
+        nav button {
+          font-size: 14px;
+        }
+        #english {
+          font-size: 12px;
+        }
+        h1 {
+          font-size: 11vh;
+        }
+        .brand {
+          font-size: 13px;
+        }
+        .brand svg {
+          width: 30px;
+        }
+        .foot {
+          font-size: 10px;
+        }
+        #hint {
+          bottom: 28%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" tabindex="-1"></canvas><img hidden id="atlas" src="@ads" />
+    <div id="home">
+      <img id="art" alt="" src="@title" />
+      <div class="brand">
+        <svg viewBox="0 0 48 48">
+          <g id="leaf"><path d="M24 23 Q9 14 24 2 Q39 14 24 23Z M24 7V23" /></g>
+          <use href="#leaf" transform="rotate(60 24 24)" />
+          <use href="#leaf" transform="rotate(120 24 24)" />
+          <use href="#leaf" transform="rotate(180 24 24)" />
+          <use href="#leaf" transform="rotate(240 24 24)" />
+          <use href="#leaf" transform="rotate(300 24 24)" />
+        </svg>
+        <div>金海广场<small>JINHAI PLAZA</small></div>
+      </div>
+      <div id="tools">
+        <button id="mute" aria-label="静音" title="静音">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-5v16l-5-5H3z" />
+            <path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14" />
+          </svg></button
+        ><button id="full" aria-label="切换全屏" title="切换全屏">
+          <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></svg>
+        </button>
+      </div>
+      <div id="main">
+        <h1>闭店之后</h1>
+        <div id="english">AFTER CLOSING</div>
+        <nav>
+          <button id="continue" hidden>继续游戏<small id="saved"></small></button
+          ><button id="start" class="active">开始游戏</button><button id="bench">性能测试</button
+          ><button id="settings">游戏设置</button>
+        </nav>
+      </div>
+      <div class="foot">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 17v-5a9 9 0 0 1 18 0v5M3 14q0-2 4-2v9q-4 0-4-2zM21 14q0-2-4-2v9q4 0 4-2z" /></svg
+        >建议佩戴耳机
+      </div>
+      <div id="clock">23:47</div>
     </div>
-    <div id="top-right">
-      <div id="phone-bar">
-        <span id="phone-signal">NO SERVICE</span>
-        <span id="phone-time">23:47</span>
-        <span id="phone-batt">18%</span>
+    <div id="hud" hidden>
+      <div id="upper">
+        <div id="floor"></div>
+        <div id="goal"></div>
       </div>
-      <div id="backend-pill">WebGPU</div>
+      <div id="dot"></div>
+      <div id="act" hidden></div>
+      <div id="hint"></div>
+      <div id="caption" hidden><b>商 场 广 播</b><span id="voice"></span></div>
+      <div id="tutorial"></div>
+      <div id="route"></div>
+      <div id="bar"></div>
+      <div id="touch"><button id="touchUse">互动</button><button id="touchMenu">暂停</button></div>
     </div>
-
-    <div id="crosshair"><span></span></div>
-    <div id="prompt" hidden><kbd>E</kbd><span id="prompt-text"></span></div>
-
-    <div id="pa-box" hidden>
-      <div id="pa-head">PA SYSTEM · 商场广播</div>
-      <div id="pa-text"></div>
+    <pre id="meter" hidden></pre>
+    <div id="dark"><div id="focus"></div></div>
+    <div id="overlay" hidden>
+      <section id="options" hidden>
+        <h2><small>OPTIONS</small>游戏设置</h2>
+        <label class="line">总音量<input id="vol" type="range" min="0" max="100" value="68" /></label>
+        <label class="line">视角灵敏度<input id="sens" type="range" min="15" max="210" value="95" /></label>
+        <label class="line"
+          >画质<select id="quality">
+            <option value="2">精细 · 反射与环境光遮蔽</option>
+            <option value="1">均衡 · 反射</option>
+            <option value="0">流畅 · 关闭反射</option>
+          </select></label
+        >
+        <label class="line"
+          >渲染比例<select id="scale">
+            <option value="1">100%</option>
+            <option value=".85">85%</option>
+            <option value=".7">70%</option>
+          </select></label
+        >
+        <label class="line"
+          >后端<select id="backend">
+            <option value="">WebGPU 优先</option>
+            <option value="gl">WebGL 2</option>
+          </select></label
+        >
+        <p class="note" id="settingsNote"></p>
+        <div class="buttons"><button id="back">返回</button><button class="primary" id="apply">保存设置</button></div>
+      </section>
+      <section id="paused" hidden>
+        <h2><small>PAUSED</small>暂停</h2>
+        <p class="note" id="controls">
+          W A S D 移动　鼠标或方向键转向　Shift 快走<br />E 互动　右键观察　F 提示　P 性能数据　Esc 暂停
+        </p>
+        <div class="buttons">
+          <button id="quit">主菜单</button><button id="reset">本章重来</button><button id="adjust">设置</button
+          ><button class="primary" id="resume">继续</button>
+        </div>
+      </section>
+      <section id="setup" hidden>
+        <h2><small>WEB-FPS-ENGINE　 /　 BENCHMARK</small>商场性能测试</h2>
+        <p class="note">沿固定路线依次渲染场景，逐帧采集数据。含结局画面。测试独立于剧情存档，按 Esc 可中止。</p>
+        <label class="line"
+          >测试场景<select id="site">
+            <option value="0">全部 · 9 个场景</option>
+          </select></label
+        >
+        <label class="line"
+          >每场采样<select id="frames">
+            <option value="240">240 帧</option>
+            <option value="720">720 帧</option>
+            <option value="90">90 帧</option>
+          </select></label
+        >
+        <label class="line"
+          >测试分辨率<select id="extent">
+            <option value="1080">1920 × 1080</option>
+            <option value="0">使用游戏设置</option>
+            <option value="720">1280 × 720</option>
+            <option value="1440">2560 × 1440</option>
+            <option value="2160">3840 × 2160</option>
+          </select></label
+        >
+        <label class="line"
+          >超市货架细节<select id="detail">
+            <option value="lod">随距离切换</option>
+            <option value="all">全部使用近景模型</option>
+          </select></label
+        >
+        <label class="line"
+          >静态合批<select id="batch">
+            <option value="cells">分区合批</option>
+            <option value="global">全局合批</option>
+          </select></label
+        >
+        <div class="note" id="plan"></div>
+        <div class="buttons">
+          <button id="cancel">返回</button><button id="benchmarkSettings">设置</button
+          ><button id="run" class="primary">开始测试</button>
+        </div>
+      </section>
+      <section id="results" hidden>
+        <h2><small>BENCHMARK　 /　 REPORT</small>性能报告</h2>
+        <p class="note" id="meta"></p>
+        <table>
+          <thead>
+            <tr>
+              <th>场景</th>
+              <th>帧/秒</th>
+              <th>P95</th>
+              <th>P99</th>
+              <th>绘制调用</th>
+              <th>三角形</th>
+              <th>构建</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p class="note">
+          帧间隔和构建耗时单位为 ms。调用与三角形为每帧平均值，包含反射和副摄像机。详细数据与逐帧记录可导出。
+        </p>
+        <div class="buttons">
+          <button id="reportHome">主菜单</button><button id="again">重新设置</button
+          ><button id="download" class="primary">导出 JSON</button>
+        </div>
+      </section>
+      <section id="paper" hidden>
+        <h2 id="heading"></h2>
+        <div id="log"></div>
+        <button id="closeDoc" class="primary">收起　E</button>
+      </section>
+      <section id="error" hidden>
+        <h2>渲染中断</h2>
+        <p class="note" id="problem"></p>
+        <div class="buttons">
+          <button id="reload">重新载入</button><button id="fallback">切换 WebGL 2 再试</button>
+        </div>
+      </section>
     </div>
-
-    <div id="hint-bar">WASD 移动 · 鼠标/方向键 视角 · E 交互 · F 手机照明 · TAB 备忘 · ESC 菜单</div>
-  </div>
-
-  <!-- Title Overlay -->
-  <div id="title-screen">
-    <div class="title-card">
-      <div class="title-kicker">GRAND PLAZA · EST. 2008 · 23:47</div>
-      <h1 id="title-main">闭店之后</h1>
-      <div class="title-sub" id="title-sub">AFTER CLOSING</div>
-      <p class="title-desc" id="title-desc">
-        你在深夜十一点四十七分的按摩椅上醒来。扶梯仍在运转，商场音乐仍在回荡，而所有出口都通回室内。
-      </p>
-      <div class="title-actions">
-        <button id="btn-start" class="primary" disabled>初始化 WebGPU…</button>
-        <button id="btn-continue" hidden>继续 / Continue</button>
-        <button id="btn-lang">EN / 中文</button>
-      </div>
-      <div class="title-meta" id="title-meta">WebGPU Native · 8 Chapters · Headphones Recommended</div>
+    <div id="roll" hidden>
+      <h2><small>09:00　 /　 JINHAI PLAZA</small>欢迎光临</h2>
+      <p class="note">陈列编号　0347　　林秋</p>
+      <button id="endHome" class="primary">返回主菜单</button>
     </div>
-  </div>
-
-  <!-- Pause / Settings Overlay -->
-  <div id="pause-screen" hidden>
-    <div class="modal-card">
-      <h2 id="pause-title">暂停 / PAUSED</h2>
-      <div class="setting-row">
-        <label id="lbl-quality">画质 / Quality</label>
-        <select id="sel-quality">
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high" selected>High</option>
-        </select>
-      </div>
-      <div class="setting-row">
-        <label id="lbl-sens">灵敏度 / Sensitivity</label>
-        <input id="rng-sens" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
-      </div>
-      <div class="setting-row">
-        <label id="lbl-vol">音量 / Volume</label>
-        <input id="rng-vol" type="range" min="0" max="1" step="0.05" value="0.8" />
-      </div>
-      <div class="setting-row">
-        <label id="lbl-lang">语言 / Language</label>
-        <button id="btn-pause-lang">EN / 中文</button>
-      </div>
-      <div class="chapter-jump">
-        <div class="jump-label" id="lbl-jump">章节巡览 / Chapter Select</div>
-        <div id="jump-buttons" class="jump-grid"></div>
-      </div>
-      <div class="modal-actions">
-        <button id="btn-resume" class="primary">继续游戏 / Resume</button>
-        <button id="btn-restart">重新开始 / Restart</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Document / Memo Reader -->
-  <div id="doc-screen" hidden>
-    <div class="doc-card">
-      <div class="doc-head">
-        <span id="doc-title"></span>
-        <button id="btn-doc-close">×</button>
-      </div>
-      <pre id="doc-body"></pre>
-    </div>
-  </div>
-
-  <!-- Ending Fade Veil -->
-  <div id="fade-veil"></div>
-</body>
+    <script>
+      @script
+    </script>
+  </body>
 </html>

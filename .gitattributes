@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.mp4 binary
+*.jpg binary
+*.png binary
+/upstream/LICENSE text eol=crlf
+/dist/*.html -text -diff
+/web-fps-engine-v0.2.0.patch -text

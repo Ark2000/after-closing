@@ -1,0 +1,497 @@
+diff --git a/README.md b/README.md
+index 34a7cbd..523a128 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,27 @@
+ # web-fps-engine
+ 
++## Large scenes and repeatable frame captures
++
++This branch extends 2db00ce. Run `npm ci` and `npm test` to regenerate the distribution and verify the source.
++
++- `CellBatch(span, verticalSpan)` takes geometry, material, a local matrix and a tint with `add()`. Its `finish()` produces a group of frustum-culled static instances, with one batch for every cell and material / geometry pairing. Use Infinity for a single spatial bucket. The caller owns materials and geometries. Dispose the instance buffers when releasing the scene.
++- `SightGate.begin(...cameras)` caches the current camera frusta. Call `visible(x,y,z,radius)` for both ends of a potential move, then `ready(id,dt,sourceVisible,destinationVisible,delay)`. A trigger must first be seen, then stay hidden at both ends. Optional line-of-sight sampling tests the center of the sphere.
++- `SpatialWorld` expands internal candidate storage as the world grows. Moving an AABB across grid cells also moves its index entries. The public query still respects the caller's output capacity.
++- `RenderPipeline.setFixedViewport({width:1920,height:1080})` fixes the physical target and projection. Pass null to restore normal sizing.
++- Register `System.measured(sample)` with a variable-step engine to capture unclamped callback spacing, CPU submission time, draws and triangles. The record is reused. These are browser-side submission measurements, with no GPU timestamp queries.
++
++```ts
++const capture = new FrameCapture(240)
++engine.add({
++  measured(frame) {
++    if (capture.complete) return
++    if (capture.record(frame)) console.log(capture.report(true))
++  }
++})
++```
++
++Start after warming all passes. The first callback primes the capture and the 241st completes the last interval. `interrupt()` drops a partial interval on visibility changes. Traces are ordered tuples of interval ms, CPU submission ms, draws and triangles. Percentiles use nearest rank. With fixed-step simulation, callbacks count simulation steps, so leave fixed stepping off when comparing display cadence.
++
+ **WebGPU-first** (`three/webgpu` + `three/tsl`, with automatic WebGL2 fallback) first-person puzzle & exploration game engine built for single-file offline HTML delivery and AI-assisted game authoring — featuring its own **Analog-Tactile WebGPU** visual, physical, and acoustic identity.
+ 
+ ## Highlights (`v0.2.0`)
+diff --git a/src/core/Engine.ts b/src/core/Engine.ts
+index 67e8553..9488d43 100644
+--- a/src/core/Engine.ts
++++ b/src/core/Engine.ts
+@@ -4,8 +4,11 @@ import { DEFAULT_TIERS, pickDefaultTier, type QualityTier } from './Quality'
+ import { Stats } from './Stats'
+ import { ContextGuard, type ContextHandlers, type ContextLostInfo } from './ContextGuard'
+ import { Loop } from './Loop'
++import type { MeasuredFrame } from './FrameCapture'
+ 
+ export interface System {
++  /** Once per submitted frame. The same sample object is reused. */
++  measured?(sample: Readonly<MeasuredFrame>): void
+   update?(dt: number, elapsed: number): void
+   late?(dt: number, elapsed: number): void
+   render?(dt: number, elapsed: number): void
+@@ -48,6 +51,7 @@ export class Engine {
+   private readonly pauseReasons = new Set<string>()
+   private readonly pauseOnHidden: boolean
+   private disposed = false
++  private readonly sample: MeasuredFrame = { interval: 0, submit: 0, draws: 0, triangles: 0 }
+ 
+   private constructor(
+     canvas: HTMLCanvasElement,
+@@ -226,6 +230,11 @@ export class Engine {
+     const calls = renderInfo.drawCalls ?? renderInfo.calls ?? 0
+     const tris = renderInfo.triangles ?? 0
+     this.stats.record(rawDtMs, cpuMs, calls, tris)
++    this.sample.interval = rawDtMs
++    this.sample.submit = cpuMs
++    this.sample.draws = calls
++    this.sample.triangles = tris
++    for (let i = 0; i < list.length; i++) list[i].measured?.(this.sample)
+   }
+ 
+   private readonly handleResize = (): void => {
+diff --git a/src/core/FrameCapture.ts b/src/core/FrameCapture.ts
+new file mode 100644
+index 0000000..dbf8564
+--- /dev/null
++++ b/src/core/FrameCapture.ts
+@@ -0,0 +1,79 @@
++export interface MeasuredFrame {
++  /** Unclamped callback interval, CPU submission time, total draws and triangles for all passes. */
++  interval: number
++  submit: number
++  draws: number
++  triangles: number
++}
++
++/**
++ * Fixed length benchmark capture. The interval observed on callback N+1 belongs to
++ * frame N. Prime at the first measured submission and flush with the next interval
++ * after the final submission. Never use simulation time as a performance metric.
++ */
++export class FrameCapture {
++  readonly intervals: Float64Array
++  readonly cpu: Float64Array
++  readonly calls: Float64Array
++  readonly triangles: Float64Array
++  private head = 0
++  private primed = false
++
++  constructor(readonly capacity: number) {
++    if (!Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError('Expected positive frame count')
++    this.intervals = new Float64Array(capacity)
++    this.cpu = new Float64Array(capacity)
++    this.calls = new Float64Array(capacity)
++    this.triangles = new Float64Array(capacity)
++  }
++
++  get count() {
++    return this.head
++  }
++  get complete() {
++    return this.head === this.capacity
++  }
++  /** Call after tab suspension to skip the interrupted interval, retaining finished samples. */
++  interrupt() {
++    this.primed = false
++  }
++
++  record(frame: MeasuredFrame): boolean {
++    if (this.complete) return true
++    if (this.primed) {
++      if (!Number.isFinite(frame.interval) || frame.interval <= 0) throw new RangeError('Invalid frame interval')
++      this.intervals[this.head++] = frame.interval
++      if (this.complete) return true
++    }
++    this.cpu[this.head] = frame.submit
++    this.calls[this.head] = frame.draws
++    this.triangles[this.head] = frame.triangles
++    this.primed = true
++    return false
++  }
++
++  report(includeTrace = false) {
++    const n = this.head
++    if (n === 0) throw new Error('No complete frame')
++    const dist = (source: Float64Array) => {
++      const a = source.slice(0, n).sort()
++      const pct = (p: number) => a[Math.ceil(p * n) - 1]
++      return { mean: a.reduce((s, t) => s + t, 0) / n, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), peak: a[n - 1] }
++    }
++    const intervalMs = dist(this.intervals)
++    const dt = this.intervals.subarray(0, n)
++    return {
++      frames: n,
++      fps: 1000 / intervalMs.mean,
++      intervalMs,
++      submitMs: dist(this.cpu),
++      draws: dist(this.calls),
++      triangles: dist(this.triangles),
++      over33ms: dt.reduce((s, t) => s + Number(t > 1000 / 30), 0),
++      over50ms: dt.reduce((s, t) => s + Number(t > 50), 0),
++      trace: includeTrace
++        ? Array.from(dt, (ms, i) => [ms, this.cpu[i], this.calls[i], this.triangles[i]])
++        : undefined,
++    }
++  }
++}
+diff --git a/src/index.ts b/src/index.ts
+index 545e5a1..993280a 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1,4 +1,7 @@
+ // Core
++export { FrameCapture, type MeasuredFrame } from './core/FrameCapture'
++export { CellBatch } from './render/CellBatch'
++export { SightGate } from './world/SightGate'
+ export { Engine, type EngineOptions, type System } from './core/Engine'
+ export { Loop, type LoopOptions } from './core/Loop'
+ export { probeCaps, type Caps, type HdrFormat, type RenderBackend } from './core/Caps'
+diff --git a/src/render/CellBatch.ts b/src/render/CellBatch.ts
+new file mode 100644
+index 0000000..3471fe5
+--- /dev/null
++++ b/src/render/CellBatch.ts
+@@ -0,0 +1,61 @@
++import { BufferGeometry, Color, Group, InstancedMesh, Material, Matrix4 } from 'three/webgpu'
++
++interface Bin {
++  geometry: BufferGeometry
++  material: Material
++  matrices: number[]
++  tints: number[]
++}
++
++/**
++ * Compile repeated, fixed scenery into independent frustum-cullable cells.
++ * Input transforms are copied immediately and are local to the returned group.
++ * Geometry and material stay owned by the caller. No scene mutations until finish().
++ */
++export class CellBatch {
++  private bins = new Map<string, Bin>()
++  private readonly tint = new Color()
++  constructor(
++    readonly span = 16,
++    readonly verticalSpan = span,
++  ) {
++    if (!(span > 0 && verticalSpan > 0)) throw new RangeError('Cell size must be positive')
++  }
++  add(geometry: BufferGeometry, material: Material, matrix: Matrix4, color: number | Color = 0xffffff) {
++    const e = matrix.elements
++    const key = [
++      geometry.id,
++      material.id,
++      Math.round(e[12] / this.span),
++      Math.round(e[13] / this.verticalSpan),
++      Math.round(e[14] / this.span),
++    ].join('/')
++    let bin = this.bins.get(key)
++    if (!bin) {
++      bin = { geometry, material, matrices: [], tints: [] }
++      this.bins.set(key, bin)
++    }
++    for (let i = 0; i < 16; i++) bin.matrices.push(e[i])
++    this.tint.set(color)
++    bin.tints.push(this.tint.r, this.tint.g, this.tint.b)
++  }
++  finish(): Group {
++    const root = new Group()
++    let total = 0
++    for (const [name, bin] of this.bins) {
++      const count = bin.tints.length / 3
++      const mesh = new InstancedMesh(bin.geometry, bin.material, count)
++      mesh.name = name
++      mesh.setColorAt(0, this.tint)
++      mesh.instanceColor!.array.set(bin.tints)
++      mesh.instanceMatrix.array.set(bin.matrices)
++      mesh.computeBoundingSphere()
++      mesh.matrixAutoUpdate = false
++      root.add(mesh)
++      total += count
++    }
++    root.userData.instances = total
++    this.bins.clear()
++    return root
++  }
++}
+diff --git a/src/render/RenderPipeline.ts b/src/render/RenderPipeline.ts
+index 1877469..45c31d0 100644
+--- a/src/render/RenderPipeline.ts
++++ b/src/render/RenderPipeline.ts
+@@ -123,6 +123,7 @@ export class RenderPipeline implements System {
+   private cssWidth = 1
+   private cssHeight = 1
+   private userScale = 1
++  private fixedViewport?: {width:number, height:number}
+ 
+   constructor(engine: Engine, opts: RenderPipelineOptions) {
+     this.engine = engine
+@@ -174,6 +175,23 @@ export class RenderPipeline implements System {
+     this.resize(this.cssWidth, this.cssHeight)
+   }
+ 
++  /**
++   * Lock the physical render extent and camera aspect for repeatable captures.
++   * CSS layout, DPR, the tier's pixel cap and dynamic scaling no longer influence it.
++   * Pass null to resume normal sizing using the last known CSS dimensions.
++   */
++  setFixedViewport(size: {width:number, height:number} | null): void {
++    if (size) {
++      for (const px of [size.width,size.height]) {
++        if (!Number.isSafeInteger(px) || px < 1 || px > this.engine.caps.maxTexture) {
++          throw new RangeError('Render extent is outside the supported texture range')
++        }
++      }
++    }
++    this.fixedViewport = size ? {...size} : undefined
++    this.resize(this.cssWidth,this.cssHeight)
++  }
++
+   /** Rebuild the TSL post-processing node graph for a given quality tier. */
+   rebuildGraph(tier: QualityTier): void {
+     this.scenePass = pass(this.scene, this.camera)
+@@ -261,14 +279,14 @@ export class RenderPipeline implements System {
+     const capScale = Math.sqrt(tier.maxPixels / (this.cssWidth * this.cssHeight))
+     const dynScale = this.dynRes ? this.dynRes.scale : 1
+     const ratio = Math.min(dpr, tier.dpr, capScale) * this.userScale * dynScale
+-    const w = Math.max(160, Math.round(this.cssWidth * ratio))
+-    const h = Math.max(90, Math.round(this.cssHeight * ratio))
++    const w = this.fixedViewport?.width ?? Math.max(160, Math.round(this.cssWidth * ratio))
++    const h = this.fixedViewport?.height ?? Math.max(90, Math.round(this.cssHeight * ratio))
+ 
+     this.width = w
+     this.height = h
+     this.engine.renderer.setPixelRatio(1)
+     this.engine.renderer.setSize(w, h, false)
+-    this.camera.aspect = this.cssWidth / this.cssHeight
++    this.camera.aspect = this.fixedViewport ? w / h : this.cssWidth / this.cssHeight
+     this.camera.updateProjectionMatrix()
+ 
+     this.uniforms.pixel.value.set(1 / w, 1 / h)
+@@ -277,7 +295,7 @@ export class RenderPipeline implements System {
+   }
+ 
+   render(dt: number, elapsed = 0): void {
+-    if (this.dynRes?.update(dt, this.engine.stats)) {
++    if (!this.fixedViewport && this.dynRes?.update(dt, this.engine.stats)) {
+       this.resize(this.cssWidth, this.cssHeight)
+     }
+     this.uniforms.time.value = elapsed
+diff --git a/src/world/SightGate.ts b/src/world/SightGate.ts
+new file mode 100644
+index 0000000..701c1ff
+--- /dev/null
++++ b/src/world/SightGate.ts
+@@ -0,0 +1,55 @@
++import { Frustum, Matrix4, Sphere, Vector3, type PerspectiveCamera } from 'three/webgpu'
++import type { SpatialWorld } from './SpatialWorld'
++
++/**
++ * Conservative visibility gate for changing a set of props off camera.
++ * Test BOTH the current and the proposed bounds. Commit on a sustained blind
++ * interval, once per observed-to-hidden cycle. Add secondary cameras as needed.
++ */
++export class SightGate {
++  private frusta: Frustum[] = []
++  private eyes: Vector3[] = []
++  private active = 0
++  private pv = new Matrix4()
++  private scratch = new Sphere()
++  private delays = new Map<string, number>()
++
++  begin(...views: PerspectiveCamera[]) {
++    this.active = views.length
++    views.forEach((cam, i) => {
++      cam.updateWorldMatrix(true, false)
++      this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
++      const frustum = (this.frusta[i] ??= new Frustum())
++      frustum.setFromProjectionMatrix(this.pv, cam.coordinateSystem)
++      const eye = (this.eyes[i] ??= new Vector3())
++      eye.setFromMatrixPosition(cam.matrixWorld)
++    })
++  }
++
++  visible(x: number, y: number, z: number, radius = 0, world?: SpatialWorld) {
++    this.scratch.center.set(x, y, z)
++    this.scratch.radius = radius
++    for (let i = 0; i < this.active; i++) {
++      if (!this.frusta[i].intersectsSphere(this.scratch)) continue
++      if (!world || world.lineOfSight(this.eyes[i], this.scratch.center)) return true
++    }
++    return false
++  }
++
++  /** Pass visibility of origin and destination separately so a seen destination never arms a move. */
++  ready(key: string, dt: number, seen: boolean, destinationSeen: boolean, delay = 0.25) {
++    if (seen) this.delays.set(key, 0)
++    const previous = this.delays.get(key)
++    if (previous === undefined || seen) return false
++    const t = destinationSeen ? 0 : previous + Math.max(dt, 0)
++    if (!destinationSeen && t >= delay) {
++      this.delays.delete(key)
++      return true
++    }
++    this.delays.set(key, t)
++    return false
++  }
++  clear() {
++    this.delays.clear()
++  }
++}
+diff --git a/src/world/SpatialWorld.ts b/src/world/SpatialWorld.ts
+index 4f80920..80e9b56 100644
+--- a/src/world/SpatialWorld.ts
++++ b/src/world/SpatialWorld.ts
+@@ -93,7 +93,7 @@ export class SpatialWorld {
+   heightAt?: (x: number, z: number, prevY: number) => number
+ 
+   private readonly grid = new Map<number, number[]>()
+-  private readonly internalQuery = new Int32Array(256)
++  private internalQuery = new Int32Array(256)
+   private stamp = 0
+ 
+   constructor(opts: SpatialWorldOptions = {}) {
+@@ -141,6 +141,7 @@ export class SpatialWorld {
+       stamp: 0,
+     }
+     this.colliders.push(col)
++    if (id >= this.internalQuery.length) this.internalQuery = new Int32Array(this.internalQuery.length * 2)
+     this.insertIntoGrid(col)
+     return id
+   }
+@@ -184,6 +185,22 @@ export class SpatialWorld {
+   updateAABB(id: number, minX: number, maxX: number, minZ: number, maxZ: number): void {
+     const c = this.colliders[id]
+     if (!c) return
++    const isNewCell = Math.floor(minX*this.invCell) !== Math.floor(c.minX*this.invCell)
++      || Math.floor(maxX*this.invCell) !== Math.floor(c.maxX*this.invCell)
++      || Math.floor(minZ*this.invCell) !== Math.floor(c.minZ*this.invCell)
++      || Math.floor(maxZ*this.invCell) !== Math.floor(c.maxZ*this.invCell)
++    if (isNewCell) {
++      for (let i=Math.floor(c.minX*this.invCell); i<=Math.floor(c.maxX*this.invCell); i++) {
++        for (let j=Math.floor(c.minZ*this.invCell); j<=Math.floor(c.maxZ*this.invCell); j++) {
++          const key = this.cellKey(i,j)
++          const bucket = this.grid.get(key)
++          if (!bucket) continue
++          const index = bucket.indexOf(id)
++          if (index >= 0) bucket.splice(index,1)
++          if (!bucket.length) this.grid.delete(key)
++        }
++      }
++    }
+     c.minX = minX
+     c.maxX = maxX
+     c.minZ = minZ
+@@ -192,6 +209,7 @@ export class SpatialWorld {
+     c.z = (minZ + maxZ) * 0.5
+     c.hw = (maxX - minX) * 0.5
+     c.hd = (maxZ - minZ) * 0.5
++    if (isNewCell) this.insertIntoGrid(c)
+   }
+ 
+   /**
+diff --git a/test/scale.test.mjs b/test/scale.test.mjs
+new file mode 100644
+index 0000000..b2d77c2
+--- /dev/null
++++ b/test/scale.test.mjs
+@@ -0,0 +1,83 @@
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { FrameCapture, SightGate, SpatialWorld, CellBatch, RenderPipeline } from '../dist/index.js'
++import { BoxGeometry, MeshBasicMaterial, Matrix4, PerspectiveCamera, Group } from 'three/webgpu'
++test('dense grid does not lose a near obstacle after the 256th candidate', () => {
++  const world = new SpatialWorld()
++  for (let i = 0; i < 300; i++) world.addBox({ x: 0, y: 10, z: 0, w: 1, h: 1, d: 1 })
++  const id = world.addBox({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 1 })
++  assert.ok(world.blocked(0, 0, 0))
++  world.updateAABB(id, 9, 10, -0.5, 0.5)
++  assert.ok(world.blocked(9.5, 0, 0))
++  assert.ok(!world.blocked(0, 0, 0))
++  world.updateAABB(id, -10, -9, -0.5, 0.5)
++  assert.ok(world.raycast({ x: -9.5, y: 1, z: 4 }, { x: 0, y: 0, z: -1 }, 6))
++})
++test('capture aligns completed frame and ignores interruption, sorted metrics leave trace intact', () => {
++  const cap = new FrameCapture(2)
++  const record = (interval, draws) => cap.record({ interval, submit: 1, draws, triangles: draws * 12 })
++  record(1200, 6)
++  record(50, 7)
++  cap.interrupt()
++  record(4000, 10)
++  assert.ok(record(10, 14))
++  const data = cap.report(true)
++  assert.deepEqual(data.trace, [
++    [50, 1, 6, 72],
++    [10, 1, 10, 120],
++  ])
++  assert.equal(data.intervalMs.p95, 50)
++  assert.equal(data.over33ms, 1)
++  assert.equal(data.fps, 1000 / 30)
++  assert.equal(cap.count, 2)
++})
++test('frustum gate respects parent transforms, both endpoints and re-arming', () => {
++  const gate = new SightGate(),
++    group = new Group(),
++    cam = new PerspectiveCamera(50, 1, 0.1, 50)
++  group.add(cam)
++  group.position.x = 12
++  gate.begin(cam)
++  assert.ok(gate.visible(12, 0, -4))
++  assert.ok(!gate.visible(0, 0, -4))
++  assert.ok(!gate.ready('a', 1, false, false))
++  assert.ok(!gate.ready('a', 1, true, false))
++  assert.ok(!gate.ready('a', 1, false, true))
++  assert.ok(gate.ready('a', 0.3, false, false))
++  assert.ok(!gate.ready('a', 0.3, false, false))
++})
++test('cell batches copy transforms, keep distinct materials and span all geometry', () => {
++  const b = new CellBatch(5),
++    g = new BoxGeometry(),
++    m = new MeshBasicMaterial(),
++    t = new Matrix4()
++  for (const x of [0, 1, 9]) b.add(g, m, t.makeTranslation(x, 0, 0), 0xaabbcc)
++  b.add(g, m.clone(), t)
++  const group = b.finish()
++  assert.equal(group.children.length, 3)
++  assert.equal(group.userData.instances, 4)
++  assert.equal(group.children[0].count, 2)
++  assert.equal(group.children[0].instanceMatrix.array[12], 0)
++  assert.equal(b.finish().children.length, 0)
++})
++test('physical capture resolution survives a CSS resize and restores normal scaling', () => {
++  const camera = new PerspectiveCamera()
++  const pipe = Object.assign(Object.create(RenderPipeline.prototype), {
++    engine: {
++      tier: { dpr: 1, maxPixels: 1280 * 720 },
++      caps: { maxTexture: 4096 },
++      renderer: { setPixelRatio() {}, setSize() {} },
++    },
++    camera,
++    userScale: 1,
++    uniforms: { pixel: { value: { set() {} } }, near: {}, far: {} },
++    cssWidth: 800,
++    cssHeight: 600,
++  })
++  pipe.setFixedViewport({ width: 3840, height: 2160 })
++  pipe.resize(480, 320)
++  assert.deepEqual([pipe.renderWidth, pipe.renderHeight, camera.aspect], [3840, 2160, 16 / 9])
++  assert.throws(() => pipe.setFixedViewport({ width: 8000, height: 2000 }), RangeError)
++  pipe.setFixedViewport(null)
++  assert.deepEqual([pipe.renderWidth, pipe.renderHeight, camera.aspect], [480, 320, 1.5])
++})

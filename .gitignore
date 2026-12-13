@@ -1,2 +1,7 @@
 node_modules/
-dist/*.test.html
+/upstream/dist/
+/qa.html
+/qa-*/
+/reel/
+*.log
+.DS_Store
