@@ -1,0 +1,17 @@
+{
+  "name": "after-closing",
+  "version": "1.0.0",
+  "description": "AFTER CLOSING | 闭店之后 — First-person psychological horror set inside an enormous 2008 Asian shopping mall, built natively on web-fps-engine v0.3.0 (WebGPU + TSL).",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "wfe build && wfe build --test",
+    "build:fast": "wfe build --fast",
+    "qa:offline": "wfe qa offline \"dist/After Closing.html\" --wait 10",
+    "qa:bench": "wfe qa bench \"dist/After Closing.html\" --seconds 4"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "web-fps-engine": "file:../web-fps-engine"
+  }
+}

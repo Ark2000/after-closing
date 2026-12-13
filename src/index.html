@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>AFTER CLOSING | 闭店之后</title>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- Minimal diegetic HUD -->
+  <div id="hud" hidden>
+    <div id="top-left">
+      <div id="floor-badge">1F · ATRIUM</div>
+      <div id="chapter-label">01 / CENTRAL ATRIUM</div>
+      <div id="objective-line"></div>
+    </div>
+    <div id="top-right">
+      <div id="phone-bar">
+        <span id="phone-signal">NO SERVICE</span>
+        <span id="phone-time">23:47</span>
+        <span id="phone-batt">18%</span>
+      </div>
+      <div id="backend-pill">WebGPU</div>
+    </div>
+
+    <div id="crosshair"><span></span></div>
+    <div id="prompt" hidden><kbd>E</kbd><span id="prompt-text"></span></div>
+
+    <div id="pa-box" hidden>
+      <div id="pa-head">PA SYSTEM · 商场广播</div>
+      <div id="pa-text"></div>
+    </div>
+
+    <div id="hint-bar">WASD 移动 · 鼠标/方向键 视角 · E 交互 · F 手机照明 · TAB 备忘 · ESC 菜单</div>
+  </div>
+
+  <!-- Title Overlay -->
+  <div id="title-screen">
+    <div class="title-card">
+      <div class="title-kicker">GRAND PLAZA · EST. 2008 · 23:47</div>
+      <h1 id="title-main">闭店之后</h1>
+      <div class="title-sub" id="title-sub">AFTER CLOSING</div>
+      <p class="title-desc" id="title-desc">
+        你在深夜十一点四十七分的按摩椅上醒来。扶梯仍在运转，商场音乐仍在回荡，而所有出口都通回室内。
+      </p>
+      <div class="title-actions">
+        <button id="btn-start" class="primary" disabled>初始化 WebGPU…</button>
+        <button id="btn-continue" hidden>继续 / Continue</button>
+        <button id="btn-lang">EN / 中文</button>
+      </div>
+      <div class="title-meta" id="title-meta">WebGPU Native · 8 Chapters · Headphones Recommended</div>
+    </div>
+  </div>
+
+  <!-- Pause / Settings Overlay -->
+  <div id="pause-screen" hidden>
+    <div class="modal-card">
+      <h2 id="pause-title">暂停 / PAUSED</h2>
+      <div class="setting-row">
+        <label id="lbl-quality">画质 / Quality</label>
+        <select id="sel-quality">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high" selected>High</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label id="lbl-sens">灵敏度 / Sensitivity</label>
+        <input id="rng-sens" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
+      </div>
+      <div class="setting-row">
+        <label id="lbl-vol">音量 / Volume</label>
+        <input id="rng-vol" type="range" min="0" max="1" step="0.05" value="0.8" />
+      </div>
+      <div class="setting-row">
+        <label id="lbl-lang">语言 / Language</label>
+        <button id="btn-pause-lang">EN / 中文</button>
+      </div>
+      <div class="chapter-jump">
+        <div class="jump-label" id="lbl-jump">章节巡览 / Chapter Select</div>
+        <div id="jump-buttons" class="jump-grid"></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-resume" class="primary">继续游戏 / Resume</button>
+        <button id="btn-restart">重新开始 / Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Document / Memo Reader -->
+  <div id="doc-screen" hidden>
+    <div class="doc-card">
+      <div class="doc-head">
+        <span id="doc-title"></span>
+        <button id="btn-doc-close">×</button>
+      </div>
+      <pre id="doc-body"></pre>
+    </div>
+  </div>
+
+  <!-- Ending Fade Veil -->
+  <div id="fade-veil"></div>
+</body>
+</html>
